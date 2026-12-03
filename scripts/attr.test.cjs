@@ -2,7 +2,7 @@
 // 실행: node --test scripts/attr.test.cjs
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { summarizeAttr } = require('../api/_attr.js');
+const { summarizeAttr, attrQuery } = require('../api/_attr.js');
 
 const G = 'https://www.google.com/';
 const cases = [
@@ -213,3 +213,24 @@ test('(화면) 탐색 종류 — reload·back_forward는 유지, navigate는 새
   visit(other, '/', 'https://search.daum.net/', 'reload') // 리퍼러가 다르면 탐색 종류와 상관없이 갈아쓴다
   assert.equal(lastAd(other).n_keyword, undefined)
 })
+
+// 재판정 2026-12-04 — 접수함·사무실 문자 「검색어」 칸도 요약과 같게 마지막 방문은 접수 30일 안일 때만 본다
+test('(k) 검색어 칸 — 31일 전 마지막 방문 광고 검색어는 안 찍히고, 29일 전은 찍힌다', () => {
+  const QUERY = attrQuery
+  const q = (lastAt) => QUERY({ first: organicFirst, current: inside, last: { ...nLast, at: lastAt } }, NOW);
+  assert.equal(q(atOf(NOW - 29 * DAY)), '검색어');
+  assert.equal(q(atOf(NOW - 31 * DAY)), '');
+  assert.equal(q(undefined), '');
+  assert.equal(q('garbage'), '');
+  // 이번 방문·첫 방문 검색어는 종전처럼 기간과 상관없이 쓴다
+  assert.equal(QUERY({ first: { n_query: '처음' }, current: {}, last: { ...nLast, at: atOf(NOW - 31 * DAY) } }, NOW), '처음');
+  assert.equal(QUERY({ first: { n_query: '처음' }, current: { utm_term: '이번' }, last: nLast }, NOW), '이번');
+  assert.equal(QUERY(JSON.stringify({ first: organicFirst, current: inside, last: { ...nLast, at: atOf(NOW - 31 * DAY) } }), NOW), '');
+});
+
+test('(l) 첫 방문 기록이 없으면 「최초 방문」 줄을 빼고 마지막 광고 시각을 찍지 않는다', () => {
+  for (const first of [undefined, {}]) {
+    assert.equal(summarizeAttr({ first, current: inside, last: gLast }, NOW), '구글 광고 · 처음 본 페이지 /?gclid=Cj0');
+  }
+  assert.ok(summarizeAttr({ first: organicFirst, current: inside, last: gLast }, NOW).includes('최초 방문 2026-11-01 10:00'));
+});

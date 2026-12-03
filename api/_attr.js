@@ -34,6 +34,19 @@ function lastFresh(last, receivedAt) {
   return Number.isFinite(t) && Math.abs(base - t) <= LAST_AD_MAX_DAYS * 86400000;
 }
 
+// 접수함·사무실 문자 「검색어」 칸 — 이번 방문 → 마지막 방문 → 첫 방문 순으로 처음 나오는 실제 검색어(n_query·utm_term).
+// 마지막 방문은 요약과 같은 기준(접수 시점 30일 안)일 때만 본다 — 석 달 전 광고 검색어가 문자에 찍히지 않게(2026-12-03).
+function attrQuery(raw, receivedAt) {
+  try {
+    const attr = obj(typeof raw === 'string' ? JSON.parse(raw) : raw);
+    const last = obj(attr.last);
+    const one = (r) => String(r.n_query || r.utm_term || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    return one(obj(attr.current)) || (lastFresh(last, receivedAt) ? one(last) : '') || one(obj(attr.first));
+  } catch {
+    return '';
+  }
+}
+
 // receivedAt은 접수 시각 — 저장된 접수를 나중에 다시 요약할 때 넘긴다. 없으면 지금을 접수 시각으로 본다.
 // 어떤 값이 와도 예외를 내지 않는다 — 요약이 깨져도 접수 자체는 막지 않는다.
 function summarizeAttr(attr, receivedAt) {
@@ -87,7 +100,8 @@ function summarize(attr, receivedAt) {
   }
 
   // 최초 방문 시각은 광고 방문을 골랐어도 첫 방문 기록에서 읽는다
-  const firstAt = first.at || a.at;
+  // 첫 방문 기록이 없으면 「최초 방문」 줄을 뺀다 — 마지막 광고 시각이 최초 방문처럼 찍히지 않게(2026-12-03)
+  const firstAt = firstSeen ? first.at || a.at : undefined;
   if (a.landing) parts.push(`처음 본 페이지 ${clip(a.landing, 60)}`);
   if (firstAt) parts.push(`최초 방문 ${clip(firstAt, 20)}`);
 
@@ -99,4 +113,4 @@ function summarize(attr, receivedAt) {
   return parts.join(' · ');
 }
 
-module.exports = { summarizeAttr, isGoogleAd };
+module.exports = { summarizeAttr, isGoogleAd, attrQuery };

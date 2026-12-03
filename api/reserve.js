@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 const { assess } = require('./_intent.js');
 const { originAllowed, clientIp } = require('./_guard.js');
-const { summarizeAttr } = require('./_attr.js');
+const { summarizeAttr, attrQuery } = require('./_attr.js');
 
 const SOLAPI_ENDPOINT = 'https://api.solapi.com/messages/v4/send';
 const NEWLINE = String.fromCharCode(10);
@@ -62,13 +62,14 @@ const AREA_LABELS = {
 };
 
 // 접수함 문자에 들어갈 유입 값(검색어·몇 번째 방문·첫 방문 시각)을 뽑는다.
-// 중첩(attribution.js)이면 이번 방문 → 마지막 → 첫 방문 순으로 검색어를 찾고, 평평한(다인) 것은 그대로 읽는다.
+// 중첩(attribution.js)이면 이번 방문 → 마지막(요약과 같게 접수 30일 안일 때만, 2026-12-03) → 첫 방문 순으로 검색어를 찾고,
+// 평평한(다인) 것은 그대로 읽는다.
 // 첫 방문 시각은 UTC 분 단위("YYYY-MM-DD HH:MM")라 한국시간으로 바꾼다.
 function leadAttrFields(attr) {
   if (!attr || typeof attr !== 'object') return {};
   const flat = !attr.first && !attr.current && !attr.last;
   const q = (o) => clip((o && (o.n_query || o.utm_term)) || '', 80);
-  const query = flat ? q(attr) : q(attr.current) || q(attr.last) || q(attr.first);
+  const query = flat ? q(attr) : attrQuery(attr);
   const n = Number(attr.visitNo);
   const at = String((flat ? attr.at : attr.first && attr.first.at) || '');
   const t = Date.parse(at.replace(' ', 'T') + ':00Z');
