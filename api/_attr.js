@@ -15,16 +15,36 @@ function hasAd(x) {
   return Boolean(x.n_query || x.n_keyword || x.utm_campaign || isGoogleAd(x));
 }
 
+// 마지막 방문 광고는 접수 시점 기준 이 날수 안의 기록만 믿는다 — 몇 달 전 광고 기록이 오늘 자연 검색으로 온
+// 손님을 광고 손님으로 적지 않게 한다(2026-12-03 대표 결정).
+const LAST_AD_MAX_DAYS = 30;
+
+// attribution.js의 at(UTC "YYYY-MM-DD HH:MM" 또는 ISO)과 접수 시각(UTC "YYYY-MM-DD HH:MM:SS")을 밀리초로 바꾼다. 모양이 다르면 NaN.
+function utcMs(v) {
+  const m = typeof v === 'string' ? /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(:\d{2}(?:\.\d{1,3})?)?Z?$/.exec(v.trim()) : null;
+  return m ? Date.parse(`${m[1]}T${m[2]}${m[3] || ':00'}Z`) : NaN;
+}
+
+// 마지막 방문 기록이 접수 시점(receivedAt — 밀리초나 UTC 시각 문자열, 없으면 지금) 앞뒤 30일 안인가.
+// at이 없거나 깨졌으면 아니다.
+function lastFresh(last, receivedAt) {
+  const t = utcMs(last.at);
+  const r = typeof receivedAt === 'number' ? receivedAt : utcMs(receivedAt);
+  const base = Number.isFinite(r) ? r : Date.now();
+  return Number.isFinite(t) && Math.abs(base - t) <= LAST_AD_MAX_DAYS * 86400000;
+}
+
+// receivedAt은 접수 시각 — 저장된 접수를 나중에 다시 요약할 때 넘긴다. 없으면 지금을 접수 시각으로 본다.
 // 어떤 값이 와도 예외를 내지 않는다 — 요약이 깨져도 접수 자체는 막지 않는다.
-function summarizeAttr(attr) {
+function summarizeAttr(attr, receivedAt) {
   try {
-    return summarize(attr);
+    return summarize(attr, receivedAt);
   } catch (e) {
     return '기록 없음';
   }
 }
 
-function summarize(attr) {
+function summarize(attr, receivedAt) {
   if (!attr || typeof attr !== 'object' || Array.isArray(attr)) return '기록 없음';
   // 보내는 쪽이 두 가지다.
   //  - 예약폼(attribution.js): {first, last, current} 중첩
@@ -41,7 +61,8 @@ function summarize(attr) {
   const adNow = !hasAd(first) && hasAd(current);
   // 광고로 들어온 뒤 사이트 안에서 다른 쪽으로 옮겨 접수하면 이번 방문(current)엔 광고 표시가 없고
   // 마지막 방문 기록(cs_attr_last)에만 남는다. 그때는 마지막 방문을 읽는다(2026-12-03).
-  const adLast = !hasAd(first) && !adNow && hasAd(last);
+  // 단 그 기록이 접수 시점 30일 안일 때만 — at이 없거나 깨졌거나 더 오래됐으면 종전처럼 읽지 않는다.
+  const adLast = !hasAd(first) && !adNow && hasAd(last) && lastFresh(last, receivedAt);
   const a = adNow ? current : adLast ? last : !firstSeen ? current : first;
   const parts = [];
   if ((adNow || adLast) && firstSeen) parts.push('재방문(처음엔 광고 아님)');

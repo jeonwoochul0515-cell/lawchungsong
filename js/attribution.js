@@ -50,6 +50,13 @@
         return data;
     }
 
+    // 광고 표시(네이버 광고 검색어·키워드, 캠페인, 구글 광고 클릭 표시)가 있는 기록인가 — 서버 요약(_attr)의 광고 판정과 같은 기준
+    function isAd(x) {
+        if (!x || typeof x !== 'object') return false;
+        if (x.n_query || x.n_keyword || x.utm_campaign || x.gclid || x.gbraid || x.wbraid || x.gad_source || x.gad_campaignid) return true;
+        return /google/i.test(x.utm_source || '') && /^(cpc|ppc|paid)/i.test(x.utm_medium || '');
+    }
+
     function save() {
         var now;
         try {
@@ -61,7 +68,12 @@
             var external = now.ref && now.ref.indexOf(location.hostname) === -1;
             if (!hasSignal && !external && localStorage.getItem(KEY)) return;
 
-            localStorage.setItem(LAST_KEY, JSON.stringify(now));
+            // 광고로 들어온 뒤 새로고침하면 주소의 광고 표시는 없는데 리퍼러는 그대로라, 같은 방문이 광고 아닌 기록으로 덮였다.
+            // 저장된 마지막 방문이 광고이고 이번 기록엔 광고 표시가 없으며 리퍼러가 같으면 같은 방문으로 보고 그대로 둔다(2026-12-03).
+            var prev = null;
+            try { prev = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch (e) { prev = null; }
+            var sameAdVisit = prev && isAd(prev) && !isAd(now) && prev.ref === now.ref;
+            if (!sameAdVisit) localStorage.setItem(LAST_KEY, JSON.stringify(now));
             if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(now));
         } catch (e) {
             // 시크릿 모드 등 저장소 차단 시 조용히 포기 — 상담 신청 자체는 막지 않는다

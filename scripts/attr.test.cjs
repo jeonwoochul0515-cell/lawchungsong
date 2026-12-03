@@ -68,7 +68,8 @@ const N = 'https://search.naver.com/'
 const organicFirst = { ref: N, at: '2026-11-01 10:00' }
 const inside = { ref: 'https://site.example/fee', landing: '/consult', at: '2026-12-03 10:05' }
 const gLast = { gclid: 'Cj0', ref: G, landing: '/?gclid=Cj0', at: '2026-12-03 10:00' }
-const nLast = { n_media: '27758', n_query: '검색어', n_keyword: '키워드', ref: N }
+const nLast = { n_media: '27758', n_query: '검색어', n_keyword: '키워드', ref: N, at: '2026-12-03 09:50' }
+const NOW = Date.parse('2026-12-03T10:10:00Z') // 접수 시각(고정) — 마지막 방문은 접수 30일 안의 것만 쓴다
 const lastCases = [
   ['(a) 처음 자연 검색, 이번 방문 비어 있음, 마지막 방문에 gclid → 구글 광고·재방문', { first: organicFirst, current: {}, last: gLast }, A1],
   ['(a) 광고로 들어와 사이트 안 다른 쪽에서 접수 → 구글 광고·재방문', { first: organicFirst, current: inside, last: gLast }, A2],
@@ -78,7 +79,7 @@ const lastCases = [
 
 for (const [label, attr, want] of lastCases) {
   test(label, () => {
-    assert.equal(summarizeAttr(attr), want)
+    assert.equal(summarizeAttr(attr, NOW), want)
   })
 }
 
@@ -94,3 +95,99 @@ test('(e) 마지막 방문 칸이 없거나 깨져도 예외 없이 종전 결�
     assert.equal(summarizeAttr({ ...base, last: bad }), D)
   }
 })
+
+// 판정 2026-12-03 보완 — 마지막 방문 광고는 접수 시점 기준 30일 안일 때만 쓴다. at이 없거나 깨졌거나 30일을 넘으면 종전 결과.
+const DAY = 86_400_000
+const atOf = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
+
+test('(f) 마지막 방문 광고가 접수 29일 전이면 쓰고, 31일 전이면 쓰지 않는다', () => {
+  const at29 = { ...gLast, at: atOf(NOW - 29 * DAY) }
+  const at31 = { ...gLast, at: atOf(NOW - 31 * DAY) }
+  assert.equal(summarizeAttr({ first: organicFirst, current: inside, last: at29 }, NOW), A2)
+  assert.equal(summarizeAttr({ first: organicFirst, current: inside, last: at31 }, NOW), D)
+})
+
+test('(g) 마지막 방문 광고의 at이 없거나 깨졌으면 쓰지 않는다', () => {
+  for (const at of [undefined, null, '', 'garbage', '2026-13-45 99:99', 202612031000, ['2026-12-03 10:00']]) {
+    const attr = { first: organicFirst, current: inside, last: { ...gLast, at } }
+    assert.equal(summarizeAttr(attr, NOW), D)
+  }
+})
+
+test('(h) 접수 시각을 DB 모양(UTC "YYYY-MM-DD HH:MM:SS")으로 넘겨도 같은 기준 — 나중에 다시 요약해도 접수 때와 같다', () => {
+  const attr = { first: organicFirst, current: inside, last: gLast }
+  assert.equal(summarizeAttr(attr, '2026-12-03 10:10:00'), A2)
+  assert.equal(summarizeAttr(attr, '2027-01-03 10:00:01'), D) // 마지막 방문 31일 뒤 접수였다면
+})
+
+test('(i) ISO 모양 at(…T…Z)도 같은 기준으로 읽는다', () => {
+  const attr = { first: organicFirst, current: inside, last: { ...gLast, at: '2026-12-03T10:00:00.000Z' } }
+  assert.equal(summarizeAttr(attr, NOW), A2)
+  assert.equal(summarizeAttr(attr, NOW + 31 * DAY), D)
+})
+
+// 화면 스크립트(js/attribution.js) 가짜 브라우저 시험 — 광고로 들어온 뒤 새로고침해도 마지막 방문(cs_attr_last)의 광고 기록이 남는가(2026-12-03).
+// 다인 챗봇(js/dain-chat.js)이 광고 표시를 주소창에서 지우므로, 새로고침 때는 주소에 광고 표시가 없고 리퍼러만 그대로다.
+const CLIENT = require('node:fs').readFileSync(require('node:path').join(__dirname, '../js/attribution.js'), 'utf8');
+const vm = require('node:vm');
+const SITE = 'https://site.example';
+const memStore = (m) => ({
+  getItem: (k) => (k in m ? m[k] : null),
+  setItem: (k, v) => { m[k] = String(v); },
+  removeItem: (k) => { delete m[k]; },
+});
+// 한 번 들어온 것을 흉내 낸다 — localStorage(ls)는 방문 사이에 이어지고, 탭 저장소는 방문마다 새로 연다
+function visit(ls, path, referrer) {
+  const u = new URL(path, SITE);
+  const win = {
+    localStorage: memStore(ls),
+    sessionStorage: memStore({}),
+    location: { href: u.href, search: u.search, pathname: u.pathname, hostname: u.hostname, hash: u.hash },
+    document: { referrer, addEventListener() {} },
+    history: { replaceState() {} },
+    navigator: {},
+    crypto: globalThis.crypto,
+    URL,
+    URLSearchParams,
+  };
+  win.window = win;
+  vm.runInNewContext(CLIENT, win);
+  return win;
+}
+const lastOf = (ls) => JSON.parse(ls.cs_attr_last);
+
+test('(화면) 광고로 들어와 새로고침해도(주소의 광고 표시 없음·같은 리퍼러) 마지막 방문 광고 기록이 남는다', () => {
+  const ls = {};
+  const NREF = 'https://m.search.naver.com/search.naver?query=x';
+  visit(ls, '/?n_media=27758&n_query=q&n_keyword=k', NREF);
+  assert.equal(lastOf(ls).n_keyword, 'k');
+  visit(ls, '/', NREF); // 새로고침
+  assert.equal(lastOf(ls).n_keyword, 'k');
+  const g = {};
+  visit(g, '/?gclid=Cj0', 'https://www.google.com/');
+  visit(g, '/', 'https://www.google.com/');
+  assert.equal(lastOf(g).gclid, 'Cj0');
+  // 사이트 안에서 쪽을 옮긴 뒤 접수해도 광고 기록이 그대로 간다
+  assert.equal(visit(ls, '/practice/divorce', SITE + '/').getAttribution().last.n_keyword, 'k');
+});
+
+test('(화면) 다른 리퍼러로 바깥에서 다시 오면 마지막 방문을 갈아쓴다', () => {
+  const ls = {};
+  visit(ls, '/?gclid=Cj0', 'https://www.google.com/');
+  assert.equal(lastOf(ls).gclid, 'Cj0');
+  visit(ls, '/', 'https://search.daum.net/');
+  assert.equal(lastOf(ls).gclid, undefined);
+  assert.equal(lastOf(ls).ref, 'https://search.daum.net/');
+});
+
+test('(화면) 같은 리퍼러라도 새 광고 표시가 있으면 갈아쓰고, 마지막 방문이 광고가 아니면 종전처럼 갈아쓴다', () => {
+  const ls = {};
+  visit(ls, '/?n_keyword=k1', 'https://search.naver.com/');
+  visit(ls, '/?n_keyword=k2', 'https://search.naver.com/');
+  assert.equal(lastOf(ls).n_keyword, 'k2');
+  const plain = {};
+  visit(plain, '/', 'https://search.naver.com/');
+  visit(plain, '/about', 'https://search.naver.com/');
+  assert.equal(lastOf(plain).landing, '/about');
+  assert.equal(JSON.parse(plain.cs_attr).landing, '/'); // 처음 방문 기록은 덮지 않는다
+});
