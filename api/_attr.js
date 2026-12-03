@@ -1,0 +1,77 @@
+// 접수 유입경로 한 줄 요약 — 예약폼(attribution.js)·다인 챗봇(dain-chat.js)이 보낸 방문 기록을 접수함 「유입」 칸과 사무실 문자용으로 만든다
+
+const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
+// 구글 광고 클릭 표시 — 자동 태그(gclid), 아이폰 앱·웹(gbraid·wbraid), 구글이 붙이는 광고 출처(gad_source·gad_campaignid),
+// 또는 손으로 단 utm(google + cpc). 하나라도 있으면 구글 광고로 센다(2026-12-03).
+function isGoogleAd(a) {
+  if (a.gclid || a.gbraid || a.wbraid || a.gad_source || a.gad_campaignid) return true;
+  return /google/i.test(String(a.utm_source || '')) && /^(cpc|ppc|paid)/i.test(String(a.utm_medium || ''));
+}
+
+// 광고를 눌러 들어온 방문인가 — 네이버 광고(검색어·키워드), 캠페인 표시, 구글 광고 클릭 표시
+function hasAd(x) {
+  return Boolean(x.n_query || x.n_keyword || x.utm_campaign || isGoogleAd(x));
+}
+
+// 어떤 값이 와도 예외를 내지 않는다 — 요약이 깨져도 접수 자체는 막지 않는다.
+function summarizeAttr(attr) {
+  try {
+    return summarize(attr);
+  } catch (e) {
+    return '기록 없음';
+  }
+}
+
+function summarize(attr) {
+  if (!attr || typeof attr !== 'object' || Array.isArray(attr)) return '기록 없음';
+  // 보내는 쪽이 두 가지다.
+  //  - 예약폼(attribution.js): {first, last, current} 중첩
+  //  - 다인 챗봇(dain-chat.js): {n_query, ref, at} 평평한 객체
+  // 평평한 것을 중첩으로만 읽으면 전부 "직접 방문"으로 찍힌다(2026-09-15 실제로 그랬다).
+  const flat = !attr.first && !attr.current && !attr.last;
+  const first = flat ? attr : obj(attr.first);
+  const current = flat ? {} : obj(attr.current);
+  // 예전에는 첫 방문만 읽었다. 손님이 예전에 한 번이라도 들어온 적 있으면 첫 방문이 그때 것으로 굳어 있어
+  // (attribution.js가 첫 방문을 덮어쓰지 않는다), 이번에 돈 낸 광고 클릭이 자연 검색으로 기록됐다.
+  // 첫 방문이 광고가 아니고 이번 방문이 광고면 이번 방문을 읽는다(2026-12-03). 첫 방문이 광고면 종전처럼 첫 방문.
+  const firstSeen = Object.keys(first).length > 0;
+  const adNow = !hasAd(first) && hasAd(current);
+  const a = adNow || !firstSeen ? current : first;
+  const parts = [];
+  if (adNow && firstSeen) parts.push('재방문(처음엔 광고 아님)');
+
+  if (a.n_query) parts.push(`검색어 "${clip(a.n_query, 40)}"`);
+  if (a.n_keyword) parts.push(`광고키워드 "${clip(a.n_keyword, 40)}"`);
+  if (a.utm_campaign) parts.push(`캠페인 ${clip(a.utm_campaign, 30)}`);
+
+  // 구글 광고 클릭은 리퍼러가 자연 검색과 똑같이 google.com이라, 클릭 표시로 먼저 가른다(2026-12-03).
+  if (isGoogleAd(a)) {
+    parts.unshift('구글 광고');
+  } else if (!parts.length) {
+    const ref = clip(a.ref, 120);
+    if (!ref) parts.push('직접 방문 또는 즐겨찾기');
+    else if (/naver/i.test(ref)) parts.push('네이버 (검색·블로그 등)');
+    else if (/google/i.test(ref)) parts.push('구글 검색');
+    else if (/daum|kakao/i.test(ref)) parts.push('다음·카카오');
+    else if (/chatgpt|perplexity|claude|gemini|copilot/i.test(ref)) parts.push('AI 검색');
+    else parts.push(ref);
+  } else if (a.utm_source || a.n_media) {
+    parts.unshift(clip(a.utm_source || a.n_media, 20) + ' 광고');
+  }
+
+  // 최초 방문 시각은 광고 방문을 골랐어도 첫 방문 기록에서 읽는다
+  const firstAt = first.at || a.at;
+  if (a.landing) parts.push(`처음 본 페이지 ${clip(a.landing, 60)}`);
+  if (firstAt) parts.push(`최초 방문 ${clip(firstAt, 20)}`);
+
+  // 첫 방문과 신청 시점이 다르면 재방문 후 신청한 것 — 검토 기간이 있었다는 뜻
+  // (평평한 구조에는 비교할 두 시점이 없으므로 건너뛴다)
+  if (firstAt && current.at && String(firstAt).slice(0, 10) !== String(current.at).slice(0, 10)) {
+    parts.push('※ 다른 날 다시 방문해 신청');
+  }
+  return parts.join(' · ');
+}
+
+module.exports = { summarizeAttr, isGoogleAd };

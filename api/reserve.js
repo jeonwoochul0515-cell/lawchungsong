@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { assess } = require('./_intent.js');
 const { originAllowed, clientIp } = require('./_guard.js');
+const { summarizeAttr } = require('./_attr.js');
 
 const SOLAPI_ENDPOINT = 'https://api.solapi.com/messages/v4/send';
 const NEWLINE = String.fromCharCode(10);
@@ -59,46 +60,6 @@ const AREA_LABELS = {
   rehabilitation: '회생·파산',
   etc: '기타',
 };
-
-// 유입 경로를 문자에 넣을 한 줄로 요약한다.
-// 광고 클릭이면 실제 검색어(n_query)와 입찰 키워드(n_keyword)가 가장 중요한 정보다.
-function summarizeAttr(attr) {
-  if (!attr || typeof attr !== 'object') return '기록 없음';
-  // 보내는 쪽이 두 가지다.
-  //  - 예약폼(attribution.js): {first, last, current} 중첩
-  //  - 다인 챗봇(dain-chat.js): {n_query, ref, at} 평평한 객체
-  // 평평한 것을 중첩으로만 읽으면 전부 "직접 방문"으로 찍힌다(2026-09-15 실제로 그랬다).
-  const flat = !attr.first && !attr.current && !attr.last;
-  const a = flat ? attr : attr.first || attr.current || {};
-  const parts = [];
-
-  if (a.n_query) parts.push(`검색어 "${clip(a.n_query, 40)}"`);
-  if (a.n_keyword) parts.push(`광고키워드 "${clip(a.n_keyword, 40)}"`);
-  if (a.utm_campaign) parts.push(`캠페인 ${clip(a.utm_campaign, 30)}`);
-
-  if (!parts.length) {
-    const ref = clip(a.ref, 120);
-    if (!ref) parts.push('직접 방문 또는 즐겨찾기');
-    else if (/naver/i.test(ref)) parts.push('네이버 (검색·블로그 등)');
-    else if (/google/i.test(ref)) parts.push('구글 검색');
-    else if (/daum|kakao/i.test(ref)) parts.push('다음·카카오');
-    else if (/chatgpt|perplexity|claude|gemini|copilot/i.test(ref)) parts.push('AI 검색');
-    else parts.push(ref);
-  } else if (a.utm_source || a.n_media) {
-    parts.unshift(clip(a.utm_source || a.n_media, 20) + ' 광고');
-  }
-
-  if (a.landing) parts.push(`처음 본 페이지 ${clip(a.landing, 60)}`);
-  if (a.at) parts.push(`최초 방문 ${clip(a.at, 20)}`);
-
-  // 첫 방문과 신청 시점이 다르면 재방문 후 신청한 것 — 검토 기간이 있었다는 뜻
-  // (평평한 구조에는 비교할 두 시점이 없으므로 건너뛴다)
-  const cur = flat ? {} : attr.current || {};
-  if (a.at && cur.at && String(a.at).slice(0, 10) !== String(cur.at).slice(0, 10)) {
-    parts.push('※ 다른 날 다시 방문해 신청');
-  }
-  return parts.join(' · ');
-}
 
 // 접수함 문자에 들어갈 유입 값(검색어·몇 번째 방문·첫 방문 시각)을 뽑는다.
 // 중첩(attribution.js)이면 이번 방문 → 마지막 → 첫 방문 순으로 검색어를 찾고, 평평한(다인) 것은 그대로 읽는다.

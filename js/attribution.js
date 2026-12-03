@@ -31,7 +31,10 @@
         'n_rank',
         'n_ad',
         'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
-        'gclid', 'fbclid'
+        'gclid', 'fbclid',
+        // 구글 광고 클릭 표시 — 아이폰 앱·웹(gbraid·wbraid)과 구글이 붙이는 광고 출처(gad_source·gad_campaignid).
+        // gclid만 받으면 이 값만 달고 온 구글 광고 클릭이 구글 자연 검색으로 섞인다(2026-12-03).
+        'gbraid', 'wbraid', 'gad_source', 'gad_campaignid'
     ];
 
     function collect() {

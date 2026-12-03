@@ -36,9 +36,12 @@
     try {
       var q = new URLSearchParams(location.search);
       var keys = ['n_query', 'n_keyword', 'n_ad_group', 'n_rank', 'utm_source', 'utm_medium', 'utm_campaign', 'gclid'];
+      // 구글 광고 클릭 표시(아이폰 gbraid·wbraid, 광고 출처 gad_source·gad_campaignid) — 접수함에서 구글 광고를 자연 검색과 가르려고 기록한다(2026-12-03).
+      // 구글 태그(G-LZFSX216W1)가 주소에서 읽는 값이라 주소창에서는 지우지 않는다.
+      var keepKeys = ['gbraid', 'wbraid', 'gad_source', 'gad_campaignid'];
       var got = {};
       var found = false;
-      keys.forEach(function (k) { if (q.get(k)) { got[k] = q.get(k); found = true; } });
+      keys.concat(keepKeys).forEach(function (k) { if (q.get(k)) { got[k] = q.get(k); found = true; } });
       if (found) {
         got.ref = document.referrer || '';
         // 접수함·문자에 그대로 찍히므로 사람이 읽는 형식으로 넣는다(숫자 timestamp 금지).
