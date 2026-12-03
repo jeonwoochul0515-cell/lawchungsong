@@ -33,14 +33,18 @@ function summarize(attr) {
   const flat = !attr.first && !attr.current && !attr.last;
   const first = flat ? attr : obj(attr.first);
   const current = flat ? {} : obj(attr.current);
+  const last = flat ? {} : obj(attr.last);
   // 예전에는 첫 방문만 읽었다. 손님이 예전에 한 번이라도 들어온 적 있으면 첫 방문이 그때 것으로 굳어 있어
   // (attribution.js가 첫 방문을 덮어쓰지 않는다), 이번에 돈 낸 광고 클릭이 자연 검색으로 기록됐다.
   // 첫 방문이 광고가 아니고 이번 방문이 광고면 이번 방문을 읽는다(2026-12-03). 첫 방문이 광고면 종전처럼 첫 방문.
   const firstSeen = Object.keys(first).length > 0;
   const adNow = !hasAd(first) && hasAd(current);
-  const a = adNow || !firstSeen ? current : first;
+  // 광고로 들어온 뒤 사이트 안에서 다른 쪽으로 옮겨 접수하면 이번 방문(current)엔 광고 표시가 없고
+  // 마지막 방문 기록(cs_attr_last)에만 남는다. 그때는 마지막 방문을 읽는다(2026-12-03).
+  const adLast = !hasAd(first) && !adNow && hasAd(last);
+  const a = adNow ? current : adLast ? last : !firstSeen ? current : first;
   const parts = [];
-  if (adNow && firstSeen) parts.push('재방문(처음엔 광고 아님)');
+  if ((adNow || adLast) && firstSeen) parts.push('재방문(처음엔 광고 아님)');
 
   if (a.n_query) parts.push(`검색어 "${clip(a.n_query, 40)}"`);
   if (a.n_keyword) parts.push(`광고키워드 "${clip(a.n_keyword, 40)}"`);

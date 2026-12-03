@@ -55,3 +55,42 @@ test('2000자가 넘는 긴 기록도 구글 광고로 읽는다', () => {
   assert.ok(JSON.stringify(attr).length > 2000);
   assert.ok(summarizeAttr(attr).startsWith('구글 광고 · 처음 본 페이지 /?gclid='));
 });
+
+const A1 = '구글 광고 · 재방문(처음엔 광고 아님) · 처음 본 페이지 /?gclid=Cj0 · 최초 방문 2026-11-01 10:00'
+const A2 = '구글 광고 · 재방문(처음엔 광고 아님) · 처음 본 페이지 /?gclid=Cj0 · 최초 방문 2026-11-01 10:00 · ※ 다른 날 다시 방문해 신청'
+const B = '27758 광고 · 재방문(처음엔 광고 아님) · 검색어 "검색어" · 광고키워드 "키워드" · 최초 방문 2026-11-01 10:00 · ※ 다른 날 다시 방문해 신청'
+const C = '27758 광고 · 검색어 "검색어" · 광고키워드 "키워드"'
+const D = '네이버 (검색·블로그 등) · 최초 방문 2026-11-01 10:00 · ※ 다른 날 다시 방문해 신청'
+
+// 판정 2026-12-03 — 광고로 들어온 뒤 사이트 안에서 다른 쪽으로 옮겨 접수하면 이번 방문(current)엔 광고 표시가 없고
+// 마지막 방문(last = cs_attr_last)에만 남는다. 처음·이번이 광고가 아니면 마지막 방문도 본다.
+const N = 'https://search.naver.com/'
+const organicFirst = { ref: N, at: '2026-11-01 10:00' }
+const inside = { ref: 'https://site.example/fee', landing: '/consult', at: '2026-12-03 10:05' }
+const gLast = { gclid: 'Cj0', ref: G, landing: '/?gclid=Cj0', at: '2026-12-03 10:00' }
+const nLast = { n_media: '27758', n_query: '검색어', n_keyword: '키워드', ref: N }
+const lastCases = [
+  ['(a) 처음 자연 검색, 이번 방문 비어 있음, 마지막 방문에 gclid → 구글 광고·재방문', { first: organicFirst, current: {}, last: gLast }, A1],
+  ['(a) 광고로 들어와 사이트 안 다른 쪽에서 접수 → 구글 광고·재방문', { first: organicFirst, current: inside, last: gLast }, A2],
+  ['(b) 처음 자연 검색, 마지막 방문 네이버 광고 → 네이버 광고·재방문', { first: organicFirst, current: inside, last: nLast }, B],
+  ['(c) 처음이 광고면 마지막 방문이 다른 광고여도 처음 그대로', { first: { n_media: '27758', n_query: '검색어', n_keyword: '키워드' }, current: {}, last: gLast }, C],
+]
+
+for (const [label, attr, want] of lastCases) {
+  test(label, () => {
+    assert.equal(summarizeAttr(attr), want)
+  })
+}
+
+test('(d) 처음·이번·마지막 모두 광고가 아니면 마지막 방문이 없을 때와 같은 문자열', () => {
+  const base = { first: organicFirst, current: inside }
+  assert.equal(summarizeAttr(base), D)
+  assert.equal(summarizeAttr({ ...base, last: { ref: G, landing: '/fee', at: '2026-12-03 10:00' } }), D)
+})
+
+test('(e) 마지막 방문 칸이 없거나 깨져도 예외 없이 종전 결과', () => {
+  const base = { first: organicFirst, current: inside }
+  for (const bad of [undefined, null, 'garbage', 5, [1, 2], {}]) {
+    assert.equal(summarizeAttr({ ...base, last: bad }), D)
+  }
+})
