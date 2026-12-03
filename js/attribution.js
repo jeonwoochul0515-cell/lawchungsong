@@ -57,6 +57,17 @@
         return /google/i.test(x.utm_source || '') && /^(cpc|ppc|paid)/i.test(x.utm_medium || '');
     }
 
+    // 이번 화면이 같은 방문의 새로고침·뒤로/앞으로로 열렸는가 — 브라우저 탐색 종류로 가린다.
+    // 검색엔진 리퍼러는 보통 앞부분(https://search.naver.com/)만 남아, 며칠 뒤 자연 검색으로 다시 온 방문도 리퍼러가 같다.
+    // 탐색 종류를 알 수 없는 옛 브라우저는 종전처럼 리퍼러만으로 판단한다(2026-12-03).
+    function sameVisitNav() {
+        try {
+            var e = performance.getEntriesByType('navigation')[0];
+            if (!e || !e.type) return true;
+            return e.type === 'reload' || e.type === 'back_forward';
+        } catch (err) { return true; }
+    }
+
     function save() {
         var now;
         try {
@@ -69,10 +80,11 @@
             if (!hasSignal && !external && localStorage.getItem(KEY)) return;
 
             // 광고로 들어온 뒤 새로고침하면 주소의 광고 표시는 없는데 리퍼러는 그대로라, 같은 방문이 광고 아닌 기록으로 덮였다.
-            // 저장된 마지막 방문이 광고이고 이번 기록엔 광고 표시가 없으며 리퍼러가 같으면 같은 방문으로 보고 그대로 둔다(2026-12-03).
+            // 저장된 마지막 방문이 광고이고 이번 기록엔 광고 표시가 없으며 리퍼러가 같고, 새로고침·뒤로/앞으로로 연 화면이면
+            // 같은 방문으로 보고 그대로 둔다(2026-12-03). 새로 들어온 탐색(navigate)이면 리퍼러가 같아도 새 방문으로 기록한다.
             var prev = null;
             try { prev = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch (e) { prev = null; }
-            var sameAdVisit = prev && isAd(prev) && !isAd(now) && prev.ref === now.ref;
+            var sameAdVisit = prev && isAd(prev) && !isAd(now) && prev.ref === now.ref && sameVisitNav();
             if (!sameAdVisit) localStorage.setItem(LAST_KEY, JSON.stringify(now));
             if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(now));
         } catch (e) {

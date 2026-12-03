@@ -137,7 +137,7 @@ const memStore = (m) => ({
   removeItem: (k) => { delete m[k]; },
 });
 // 한 번 들어온 것을 흉내 낸다 — localStorage(ls)는 방문 사이에 이어지고, 탭 저장소는 방문마다 새로 연다
-function visit(ls, path, referrer) {
+function visit(ls, path, referrer, nav) {
   const u = new URL(path, SITE);
   const win = {
     localStorage: memStore(ls),
@@ -151,6 +151,8 @@ function visit(ls, path, referrer) {
     URLSearchParams,
   };
   win.window = win;
+  // 탐색 종류 흉내 — 주지 않으면 performance가 없는 옛 브라우저, 'throw'면 조회 중 오류
+  if (nav !== undefined) win.performance = { getEntriesByType: () => { if (nav === 'throw') throw new Error('없음'); return [{ type: nav }]; } };
   vm.runInNewContext(CLIENT, win);
   return win;
 }
@@ -191,3 +193,23 @@ test('(화면) 같은 리퍼러라도 새 광고 표시가 있으면 갈아쓰�
   assert.equal(lastOf(plain).landing, '/about');
   assert.equal(JSON.parse(plain.cs_attr).landing, '/'); // 처음 방문 기록은 덮지 않는다
 });
+
+// 탐색 종류 보완(2026-12-03) — 리퍼러가 같아도 새로고침·뒤로/앞으로일 때만 광고 기록(cs_attr_last)을 지키고,
+// 새로 들어온 탐색(navigate)이면 새 방문으로 기록한다. 탐색 종류를 알 수 없으면 종전처럼 리퍼러만으로 판단한다.
+test('(화면) 탐색 종류 — reload·back_forward는 유지, navigate는 새 기록, API 없음·오류는 리퍼러만으로', () => {
+  const REF = 'https://search.naver.com/'
+  const ad = '/?n_media=27758&n_query=q&n_keyword=k'
+  const lastAd = (ls) => JSON.parse(ls.cs_attr_last)
+  const cases = [['reload', true], ['back_forward', true], ['navigate', false], [undefined, true], ['throw', true], ['', true]]
+  for (const [nav, keep] of cases) {
+    const ls = {}
+    visit(ls, ad, REF, nav)
+    visit(ls, '/', REF, nav) // 같은 리퍼러, 주소의 광고 표시 없음
+    assert.equal(lastAd(ls).n_keyword, keep ? 'k' : undefined, String(nav))
+    if (!keep) assert.equal(lastAd(ls).landing, '/')
+  }
+  const other = {}
+  visit(other, ad, REF, 'reload')
+  visit(other, '/', 'https://search.daum.net/', 'reload') // 리퍼러가 다르면 탐색 종류와 상관없이 갈아쓴다
+  assert.equal(lastAd(other).n_keyword, undefined)
+})
