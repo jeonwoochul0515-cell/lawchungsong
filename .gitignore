@@ -41,6 +41,7 @@ KakaoTalk_*.jpg
 *.md
 !README.md
 !GEMINI.md
+!CLAUDE.md
 !blueprint.md
 !checklist.md
 !context-notes.md
