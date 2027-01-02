@@ -33,7 +33,7 @@ GROUPS = [
  {"name": "08_롱테일_가맹", "field": "가맹", "budget": 300,
   "url": f"{BASE}/practice/franchise.html?{UTM}lt_franchise",
   "headline": "가맹계약 정보공개서 검토",
-  "desc": "변호사와 가맹거래사 자격을 함께 갖춘 대리인이 가맹 분쟁을 다룹니다."},
+  "desc": "김창희 변호사가 가맹 분쟁을 다룹니다."},
  {"name": "09_롱테일_학폭", "field": "학교폭력", "budget": 200,
   "url": f"{BASE}/practice/school-violence.html?{UTM}lt_school",
   "headline": "학폭위 대응 절차안내",
