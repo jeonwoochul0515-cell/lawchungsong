@@ -156,6 +156,7 @@
         '</div>' +
         '<button class="dain-head__close" type="button" aria-label="닫기">×</button>' +
       '</div>' +
+      '<p class="dain-notice">이 채팅은 법률상담이 아니라 자료와 사무실 안내 등을 돕는 챗봇입니다. 답변에는 생성형 AI를 사용합니다.</p>' +
       '<div class="dain-log"></div>' +
       '<div class="dain-quick"></div>' +
       '<div class="dain-input">' +

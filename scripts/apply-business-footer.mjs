@@ -15,7 +15,7 @@ const NEW = [
   '이 사이트는 변호사법 제23조에 따른 광고물입니다',
   '법률사무소 청송law · 대표변호사 김창희 · 사업자등록번호 102-78-00061',
   '부산광역시 연제구 법원남로15번길 10, 202호 (거제동, 미르코아빌딩) · 대표전화 1660-4452',
-  '&copy; 2026 법률사무소 청송law (Law Firm Cheongsong). All rights reserved.',
+  '&copy; 2027 법률사무소 청송law (Law Firm Cheongsong). All rights reserved.',
 ].join('<br>');
 
 const files = globSync(['columns/*.html', 'precedents/*.html', 'practice/*.html', '*.html']);
